@@ -1,0 +1,45 @@
+name: Update Face Embeddings
+
+on:
+  push:
+    paths:
+      - "dataset/**"
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Update embeddings
+        run: |
+          python build_database.py --cpu
+
+      - name: Commit embeddings
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add database/embeddings.npy database/labels.npy
+
+          if git diff --cached --quiet; then
+            echo "No changes to embeddings"
+          else
+            git commit -m "chore: update face embeddings [skip ci]"
+            git push
+          fi
