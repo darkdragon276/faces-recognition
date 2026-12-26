@@ -16,10 +16,18 @@ def get_app(cpu=False):
     return app
 
 
+def read_image(path):
+    # cv2.imread cannot open paths with non-ASCII characters on Windows
+    try:
+        return cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+    except (OSError, cv2.error):
+        return None
+
+
 def get_embedding(app, path):
-    image = cv2.imread(path)
+    image = read_image(path)
     if image is None:
-        print(f"Skip: {path}")
+        print(f"Skip {path}: cannot read image")
         return None
 
     faces = app.get(image)
@@ -32,15 +40,10 @@ def get_embedding(app, path):
     return embedding / np.linalg.norm(embedding)
 
 
-def add_images(files, cpu=False):
+def add_images(files, cpu=False, embeddings=(), labels=()):
     app = get_app(cpu)
-
-    if os.path.exists(EMBEDDINGS):
-        embeddings = list(np.load(EMBEDDINGS))
-        labels = list(np.load(LABELS))
-    else:
-        embeddings = []
-        labels = []
+    embeddings = list(embeddings)
+    labels = list(labels)
 
     for path in files:
         embedding = get_embedding(app, path)
@@ -62,26 +65,33 @@ def add_images(files, cpu=False):
     print(f"Database: {len(embeddings)} images")
 
 
+def load_database():
+    if not os.path.exists(EMBEDDINGS) or os.path.getsize(EMBEDDINGS) == 0:
+        return [], []
+    return np.load(EMBEDDINGS), np.load(LABELS)
+
+
 def build_database(cpu=False):
+    os.makedirs(DATASET, exist_ok=True)
     files = [
         os.path.join(DATASET, f)
-        for f in os.listdir(DATASET)
+        for f in sorted(os.listdir(DATASET))
         if f.lower().endswith((".jpg", ".jpeg", ".png"))
     ]
 
     if not files:
-        print("No images found")
-        return
+        print(f"No images found in {DATASET}/")
 
     add_images(files, cpu)
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--add", nargs="+", help="Add images without rebuilding database")
-parser.add_argument("--cpu", action="store_true")
-args = parser.parse_args()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--add", nargs="+", help="Add images without rebuilding database")
+    parser.add_argument("--cpu", action="store_true")
+    args = parser.parse_args()
 
-if args.add:
-    add_images(args.add, args.cpu)
-else:
-    build_database(args.cpu)
+    if args.add:
+        add_images(args.add, args.cpu, *load_database())
+    else:
+        build_database(args.cpu)

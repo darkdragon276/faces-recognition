@@ -1,7 +1,6 @@
-import cv2
 import argparse
 import numpy as np
-from insightface.app import FaceAnalysis
+from build_database import get_app, load_database, read_image
 
 parser = argparse.ArgumentParser()
 parser.add_argument("image")
@@ -10,17 +9,19 @@ parser.add_argument("--threshold", type=float, default=0.50)
 parser.add_argument("--cpu", action="store_true")
 args = parser.parse_args()
 
-embeddings = np.load("database/embeddings.npy")
-labels = np.load("database/labels.npy")
+embeddings, labels = load_database()
 
-app = FaceAnalysis(name="buffalo_l")
-app.prepare(ctx_id=-1 if args.cpu else 0, det_size=(640, 640))
+if len(embeddings) == 0:
+    print("Database is empty: put photos in dataset/ and build the database first")
+    exit(1)
 
-image = cv2.imread(args.image)
+image = read_image(args.image)
 
 if image is None:
-    print("Cannot read image")
+    print(f"Cannot read image: {args.image}")
     exit(1)
+
+app = get_app(args.cpu)
 
 faces = app.get(image)
 
